@@ -1,0 +1,57 @@
+name: ppois-lab4
+
+on:
+  push:
+    paths: ['ppois/lab4/**', '.github/workflows/ppois-lab4.yml']
+  pull_request:
+    paths: ['ppois/lab4/**', '.github/workflows/ppois-lab4.yml']
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: ppois/lab4
+
+jobs:
+  test:
+    name: Сборка, тесты и покрытие
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Установка gcovr и cppcheck
+        run: sudo apt-get update && sudo apt-get install -y gcovr cppcheck
+      - name: Статический анализ (cppcheck)
+        run: >
+          cppcheck --std=c++17 --language=c++ --enable=warning,performance,portability
+          --inline-suppr --suppress=missingIncludeSystem --error-exitcode=1 -I src src
+      - name: Сборка с покрытием
+        run: |
+          cmake -B build -DLAB4_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build -j
+      - name: Тесты
+        run: ctest --test-dir build --output-on-failure
+      - name: Покрытие > 90%
+        run: >
+          gcovr -r . build --filter 'src/sort/' --filter 'src/graph/'
+          --print-summary --fail-under-line 90
+
+  release:
+    name: Публикация программы в Releases
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Сборка (статическая, запускается без компилятора)
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXE_LINKER_FLAGS=-static
+          cmake --build build --target lab4 -j
+          cp build/lab4 lab4-linux-x64
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lab4-latest
+          name: Лабораторная №4
+          body: Консольная программа лабораторной №4 (Linux x64). Запуск — ./lab4-linux-x64
+          files: ppois/lab4/lab4-linux-x64
+          make_latest: true
