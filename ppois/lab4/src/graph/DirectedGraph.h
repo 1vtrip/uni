@@ -1,7 +1,9 @@
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <initializer_list>
 #include <iterator>
+#include <ostream>
 #include <type_traits>
 #include <utility>
 
@@ -622,5 +624,43 @@ private:
     /** @brief Вынимает вершину (без дуг) из списка и удаляет её. */
     void deleteLeader(Leader* leader);
 };
+
+// ---------- сравнение и вывод (через открытый интерфейс, без доступа к внутренностям) ----------
+
+/** @brief Графы равны, если совпадают множества вершин и множества дуг (порядок добавления не важен). */
+template <typename T>
+bool operator==(const DirectedGraph<T>& lhs, const DirectedGraph<T>& rhs);
+
+/** @brief Отрицание ==. */
+template <typename T>
+bool operator!=(const DirectedGraph<T>& lhs, const DirectedGraph<T>& rhs);
+
+/**
+ * @brief Порядок «по размеру»: сначала по числу вершин, при равенстве — по числу дуг.
+ * @details У графов нет естественного порядка, поэтому сравниваем их размеры.
+ *          Остальные операторы выражены через <, как у стандартных контейнеров.
+ */
+template <typename T>
+bool operator<(const DirectedGraph<T>& lhs, const DirectedGraph<T>& rhs);
+
+/** @brief rhs < lhs. */
+template <typename T>
+bool operator>(const DirectedGraph<T>& lhs, const DirectedGraph<T>& rhs);
+
+/** @brief Не больше: !(rhs < lhs). */
+template <typename T>
+bool operator<=(const DirectedGraph<T>& lhs, const DirectedGraph<T>& rhs);
+
+/** @brief Не меньше: !(lhs < rhs). */
+template <typename T>
+bool operator>=(const DirectedGraph<T>& lhs, const DirectedGraph<T>& rhs);
+
+/**
+ * @brief Вывод графа через итераторы и std::for_each.
+ * @details Формат: «Вершины (3): A B C», перевод строки, «Дуги (2): A->B B->C».
+ *          Нужен operator<< для T.
+ */
+template <typename T>
+std::ostream& operator<<(std::ostream& out, const DirectedGraph<T>& graph);
 
 #include "graph/DirectedGraph.tpp"

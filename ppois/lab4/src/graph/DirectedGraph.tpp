@@ -636,3 +636,61 @@ void DirectedGraph<T>::deleteLeader(Leader* leader) {
     --vertexCount_;
     delete leader;
 }
+
+// ---------- сравнение и вывод ----------
+
+template <typename T>
+bool operator==(const DirectedGraph<T>& lhs, const DirectedGraph<T>& rhs) {
+    if (lhs.vertexCount() != rhs.vertexCount() || lhs.edgeCount() != rhs.edgeCount()) {
+        return false;
+    }
+    // Размеры равны и значения уникальны: достаточно, чтобы всё из lhs нашлось в rhs.
+    bool sameVertices = std::all_of(lhs.begin(), lhs.end(),
+                                    [&rhs](const T& vertex) { return rhs.hasVertex(vertex); });
+    bool sameEdges = std::all_of(lhs.edgesBegin(), lhs.edgesEnd(),
+                                 [&rhs](const typename DirectedGraph<T>::edge_type& edge) {
+                                     return rhs.hasEdge(edge.first, edge.second);
+                                 });
+    return sameVertices && sameEdges;
+}
+
+template <typename T>
+bool operator!=(const DirectedGraph<T>& lhs, const DirectedGraph<T>& rhs) {
+    return !(lhs == rhs);
+}
+
+template <typename T>
+bool operator<(const DirectedGraph<T>& lhs, const DirectedGraph<T>& rhs) {
+    if (lhs.vertexCount() != rhs.vertexCount()) {
+        return lhs.vertexCount() < rhs.vertexCount();
+    }
+    return lhs.edgeCount() < rhs.edgeCount();
+}
+
+template <typename T>
+bool operator>(const DirectedGraph<T>& lhs, const DirectedGraph<T>& rhs) {
+    return rhs < lhs;
+}
+
+template <typename T>
+bool operator<=(const DirectedGraph<T>& lhs, const DirectedGraph<T>& rhs) {
+    return !(rhs < lhs);
+}
+
+template <typename T>
+bool operator>=(const DirectedGraph<T>& lhs, const DirectedGraph<T>& rhs) {
+    return !(lhs < rhs);
+}
+
+template <typename T>
+std::ostream& operator<<(std::ostream& out, const DirectedGraph<T>& graph) {
+    out << "Вершины (" << graph.vertexCount() << "):";
+    std::for_each(graph.begin(), graph.end(), [&out](const T& vertex) { out << ' ' << vertex; });
+
+    out << "\nДуги (" << graph.edgeCount() << "):";
+    std::for_each(graph.edgesBegin(), graph.edgesEnd(),
+                  [&out](const typename DirectedGraph<T>::edge_type& edge) {
+                      out << ' ' << edge.first << "->" << edge.second;
+                  });
+    return out;
+}
