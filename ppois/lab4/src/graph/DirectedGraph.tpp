@@ -170,12 +170,7 @@ void DirectedGraph<T>::addEdge(const T& from, const T& to) {
 
 template <typename T>
 void DirectedGraph<T>::removeVertex(const T& value) {
-    Leader* leader = requireLeader(value);
-    while (leader->trailHead != nullptr) {   // исходящие дуги
-        deleteTrailer(leader->trailHead);
-    }
-    deleteIncomingTrailers(leader);          // входящие дуги
-    deleteLeader(leader);
+    removeLeader(requireLeader(value));
 }
 
 template <typename T>
@@ -183,7 +178,184 @@ void DirectedGraph<T>::removeEdge(const T& from, const T& to) {
     deleteTrailer(requireTrailer(from, to));
 }
 
+template <typename T>
+auto DirectedGraph<T>::erase(const_vertex_iterator position) -> vertex_iterator {
+    checkIterator(position.node_, position.owner_);
+    Leader* next = position.node_->next;
+    removeLeader(position.node_);
+    return vertex_iterator(next, this);
+}
+
+template <typename T>
+auto DirectedGraph<T>::erase(const_edge_iterator position) -> edge_iterator {
+    checkIterator(position.edge_, position.owner_);
+    edge_iterator next(position.edge_, this);
+    ++next;   // запоминаем следующую дугу до удаления текущей
+    deleteTrailer(position.edge_);
+    return next;
+}
+
+// ---------- итераторы по вершинам ----------
+// Запись «auto f() -> Тип»: тип после стрелки уже ищется внутри класса, typename не нужен.
+
+template <typename T>
+auto DirectedGraph<T>::begin() -> vertex_iterator {
+    return vertex_iterator(head_, this);
+}
+
+template <typename T>
+auto DirectedGraph<T>::end() -> vertex_iterator {
+    return vertex_iterator(nullptr, this);
+}
+
+template <typename T>
+auto DirectedGraph<T>::begin() const -> const_vertex_iterator {
+    return const_vertex_iterator(head_, this);
+}
+
+template <typename T>
+auto DirectedGraph<T>::end() const -> const_vertex_iterator {
+    return const_vertex_iterator(nullptr, this);
+}
+
+template <typename T>
+auto DirectedGraph<T>::cbegin() const -> const_vertex_iterator {
+    return begin();
+}
+
+template <typename T>
+auto DirectedGraph<T>::cend() const -> const_vertex_iterator {
+    return end();
+}
+
+template <typename T>
+auto DirectedGraph<T>::rbegin() -> reverse_vertex_iterator {
+    return reverse_vertex_iterator(end());
+}
+
+template <typename T>
+auto DirectedGraph<T>::rend() -> reverse_vertex_iterator {
+    return reverse_vertex_iterator(begin());
+}
+
+template <typename T>
+auto DirectedGraph<T>::rbegin() const -> const_reverse_vertex_iterator {
+    return const_reverse_vertex_iterator(end());
+}
+
+template <typename T>
+auto DirectedGraph<T>::rend() const -> const_reverse_vertex_iterator {
+    return const_reverse_vertex_iterator(begin());
+}
+
+template <typename T>
+auto DirectedGraph<T>::crbegin() const -> const_reverse_vertex_iterator {
+    return rbegin();
+}
+
+template <typename T>
+auto DirectedGraph<T>::crend() const -> const_reverse_vertex_iterator {
+    return rend();
+}
+
+// ---------- итераторы по дугам ----------
+
+template <typename T>
+auto DirectedGraph<T>::edgesBegin() -> edge_iterator {
+    return edge_iterator(firstEdgeFrom(head_), this);
+}
+
+template <typename T>
+auto DirectedGraph<T>::edgesEnd() -> edge_iterator {
+    return edge_iterator(nullptr, this);
+}
+
+template <typename T>
+auto DirectedGraph<T>::edgesBegin() const -> const_edge_iterator {
+    return const_edge_iterator(firstEdgeFrom(head_), this);
+}
+
+template <typename T>
+auto DirectedGraph<T>::edgesEnd() const -> const_edge_iterator {
+    return const_edge_iterator(nullptr, this);
+}
+
+template <typename T>
+auto DirectedGraph<T>::cedgesBegin() const -> const_edge_iterator {
+    return edgesBegin();
+}
+
+template <typename T>
+auto DirectedGraph<T>::cedgesEnd() const -> const_edge_iterator {
+    return edgesEnd();
+}
+
+template <typename T>
+auto DirectedGraph<T>::redgesBegin() -> reverse_edge_iterator {
+    return reverse_edge_iterator(edgesEnd());
+}
+
+template <typename T>
+auto DirectedGraph<T>::redgesEnd() -> reverse_edge_iterator {
+    return reverse_edge_iterator(edgesBegin());
+}
+
+template <typename T>
+auto DirectedGraph<T>::redgesBegin() const -> const_reverse_edge_iterator {
+    return const_reverse_edge_iterator(edgesEnd());
+}
+
+template <typename T>
+auto DirectedGraph<T>::redgesEnd() const -> const_reverse_edge_iterator {
+    return const_reverse_edge_iterator(edgesBegin());
+}
+
+template <typename T>
+auto DirectedGraph<T>::credgesBegin() const -> const_reverse_edge_iterator {
+    return redgesBegin();
+}
+
+template <typename T>
+auto DirectedGraph<T>::credgesEnd() const -> const_reverse_edge_iterator {
+    return redgesEnd();
+}
+
 // ---------- закрытые помощники ----------
+
+template <typename T>
+auto DirectedGraph<T>::firstEdgeFrom(Leader* leader) -> Trailer* {
+    while (leader != nullptr && leader->trailHead == nullptr) {
+        leader = leader->next;   // пропускаем вершины без исходящих дуг
+    }
+    return (leader != nullptr) ? leader->trailHead : nullptr;
+}
+
+template <typename T>
+auto DirectedGraph<T>::lastEdgeUpTo(Leader* leader) -> Trailer* {
+    while (leader != nullptr && leader->trailTail == nullptr) {
+        leader = leader->prev;
+    }
+    return (leader != nullptr) ? leader->trailTail : nullptr;
+}
+
+template <typename T>
+void DirectedGraph<T>::checkIterator(const void* node, const DirectedGraph* owner) const {
+    if (node == nullptr) {
+        throw InvalidIteratorException("Нельзя удалить элемент по итератору end()");
+    }
+    if (owner != this) {
+        throw InvalidIteratorException("Итератор относится к другому графу");
+    }
+}
+
+template <typename T>
+void DirectedGraph<T>::removeLeader(Leader* leader) {
+    while (leader->trailHead != nullptr) {   // исходящие дуги
+        deleteTrailer(leader->trailHead);
+    }
+    deleteIncomingTrailers(leader);          // входящие дуги
+    deleteLeader(leader);
+}
 
 template <typename T>
 typename DirectedGraph<T>::Leader* DirectedGraph<T>::findLeader(const T& value) const {

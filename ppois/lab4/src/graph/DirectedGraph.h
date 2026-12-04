@@ -1,6 +1,8 @@
 #pragma once
 #include <cstddef>
 #include <initializer_list>
+#include <iterator>
+#include <type_traits>
 #include <utility>
 
 #include "graph/GraphExceptions.h"
@@ -11,16 +13,190 @@
  *          У каждой вершины свой двусвязный список исходящих дуг («ведомые», Trailer).
  *          Вершина определяется своим значением: значения уникальны, у T должен быть ==.
  *          Петли и кратные дуги запрещены.
+ *          Итераторы ведут себя как у std::list: добавление их не портит,
+ *          удаление портит только итераторы на удалённые элементы.
  * @tparam T тип значения вершины
  */
 template <typename T>
 class DirectedGraph {
+private:
+    struct Leader;
+    struct Trailer;
+
 public:
     using value_type      = T;
     using reference       = T&;
     using const_reference = const T&;
     using size_type       = std::size_t;
     using difference_type = std::ptrdiff_t;
+    /** @brief Дуга при обходе: пара (откуда, куда). */
+    using edge_type       = std::pair<const T&, const T&>;
+
+    // ---------- итератор по вершинам ----------
+
+    /**
+     * @brief Двунаправленный итератор по вершинам в порядке добавления.
+     * @tparam IsConst true — константный (только чтение), false — обычный
+     */
+    template <bool IsConst>
+    class VertexIterator {
+    public:
+        using iterator_category = std::bidirectional_iterator_tag;
+        using value_type        = T;
+        using difference_type   = std::ptrdiff_t;
+        using reference         = std::conditional_t<IsConst, const T&, T&>;
+        using pointer           = std::conditional_t<IsConst, const T*, T*>;
+
+        VertexIterator() = default;
+
+        /** @brief Обычный итератор можно превратить в константный (наоборот нельзя). */
+        template <bool OtherConst, typename = std::enable_if_t<IsConst && !OtherConst>>
+        VertexIterator(const VertexIterator<OtherConst>& other) : node_(other.node_), owner_(other.owner_) {}
+
+        /** @brief Значение вершины. @throws InvalidIteratorException для end() */
+        reference operator*() const {
+            return requireNode()->value;
+        }
+        pointer operator->() const {
+            return &requireNode()->value;
+        }
+
+        /** @brief Следующая вершина. */
+        VertexIterator& operator++() {
+            node_ = requireNode()->next;
+            return *this;
+        }
+        VertexIterator operator++(int) {
+            VertexIterator old = *this;
+            ++*this;
+            return old;
+        }
+
+        /** @brief Предыдущая вершина; --end() даёт последнюю (нужно для reverse_iterator). */
+        VertexIterator& operator--() {
+            node_ = (node_ == nullptr) ? owner_->tail_ : node_->prev;
+            return *this;
+        }
+        VertexIterator operator--(int) {
+            VertexIterator old = *this;
+            --*this;
+            return old;
+        }
+
+        bool operator==(const VertexIterator& other) const {
+            return node_ == other.node_;
+        }
+        bool operator!=(const VertexIterator& other) const {
+            return !(*this == other);
+        }
+
+    private:
+        friend class DirectedGraph;
+        template <bool> friend class VertexIterator;
+
+        VertexIterator(Leader* node, const DirectedGraph* owner) : node_(node), owner_(owner) {}
+
+        Leader* requireNode() const {
+            if (node_ == nullptr) {
+                throw InvalidIteratorException("Итератор вершин указывает на end()");
+            }
+            return node_;
+        }
+
+        Leader* node_ = nullptr;                  ///< текущая вершина, nullptr — это end()
+        const DirectedGraph* owner_ = nullptr;    ///< граф, чтобы --end() нашёл последнюю вершину
+    };
+
+    // ---------- итератор по дугам ----------
+
+    /**
+     * @brief Двунаправленный итератор по всем дугам.
+     * @details Порядок: дуги первой вершины, потом второй и т.д.
+     *          Разыменование даёт пару (откуда, куда) — edge_type.
+     */
+    template <bool IsConst>
+    class EdgeIterator {
+    public:
+        using iterator_category = std::bidirectional_iterator_tag;
+        using value_type        = edge_type;
+        using difference_type   = std::ptrdiff_t;
+        using reference         = edge_type;   // пара создаётся при разыменовании
+        using pointer           = void;        // operator-> у пары-значения не нужен
+
+        EdgeIterator() = default;
+
+        /** @brief Обычный итератор можно превратить в константный (наоборот нельзя). */
+        template <bool OtherConst, typename = std::enable_if_t<IsConst && !OtherConst>>
+        EdgeIterator(const EdgeIterator<OtherConst>& other) : edge_(other.edge_), owner_(other.owner_) {}
+
+        /** @brief Дуга как пара (откуда, куда). @throws InvalidIteratorException для end() */
+        edge_type operator*() const {
+            Trailer* edge = requireEdge();
+            return edge_type(edge->from->value, edge->to->value);
+        }
+
+        /** @brief Следующая дуга: дальше по списку вершины или первая дуга следующих вершин. */
+        EdgeIterator& operator++() {
+            Trailer* edge = requireEdge();
+            edge_ = (edge->next != nullptr) ? edge->next : firstEdgeFrom(edge->from->next);
+            return *this;
+        }
+        EdgeIterator operator++(int) {
+            EdgeIterator old = *this;
+            ++*this;
+            return old;
+        }
+
+        /** @brief Предыдущая дуга; --end() даёт последнюю дугу графа. */
+        EdgeIterator& operator--() {
+            if (edge_ == nullptr) {
+                edge_ = lastEdgeUpTo(owner_->tail_);
+            } else if (edge_->prev != nullptr) {
+                edge_ = edge_->prev;
+            } else {
+                edge_ = lastEdgeUpTo(edge_->from->prev);
+            }
+            return *this;
+        }
+        EdgeIterator operator--(int) {
+            EdgeIterator old = *this;
+            --*this;
+            return old;
+        }
+
+        bool operator==(const EdgeIterator& other) const {
+            return edge_ == other.edge_;
+        }
+        bool operator!=(const EdgeIterator& other) const {
+            return !(*this == other);
+        }
+
+    private:
+        friend class DirectedGraph;
+        template <bool> friend class EdgeIterator;
+
+        EdgeIterator(Trailer* edge, const DirectedGraph* owner) : edge_(edge), owner_(owner) {}
+
+        Trailer* requireEdge() const {
+            if (edge_ == nullptr) {
+                throw InvalidIteratorException("Итератор дуг указывает на end()");
+            }
+            return edge_;
+        }
+
+        Trailer* edge_ = nullptr;                 ///< текущая дуга, nullptr — это end()
+        const DirectedGraph* owner_ = nullptr;
+    };
+
+    using vertex_iterator               = VertexIterator<false>;
+    using const_vertex_iterator         = VertexIterator<true>;
+    using reverse_vertex_iterator       = std::reverse_iterator<vertex_iterator>;
+    using const_reverse_vertex_iterator = std::reverse_iterator<const_vertex_iterator>;
+
+    using edge_iterator               = EdgeIterator<false>;
+    using const_edge_iterator         = EdgeIterator<true>;
+    using reverse_edge_iterator       = std::reverse_iterator<edge_iterator>;
+    using const_reverse_edge_iterator = std::reverse_iterator<const_edge_iterator>;
 
     // ---------- жизненный цикл ----------
 
@@ -82,10 +258,50 @@ public:
     void removeVertex(const T& value);
     /** @brief Удаляет дугу from → to. @throws VertexNotFoundException, EdgeNotFoundException */
     void removeEdge(const T& from, const T& to);
+    /**
+     * @brief Удаляет вершину по итератору.
+     * @return итератор на следующую вершину
+     * @throws InvalidIteratorException для end() или итератора другого графа
+     */
+    vertex_iterator erase(const_vertex_iterator position);
+    /**
+     * @brief Удаляет дугу по итератору.
+     * @return итератор на следующую дугу
+     * @throws InvalidIteratorException для end() или итератора другого графа
+     */
+    edge_iterator erase(const_edge_iterator position);
+
+    // ---------- итераторы по вершинам ----------
+
+    vertex_iterator begin();
+    vertex_iterator end();
+    const_vertex_iterator begin() const;
+    const_vertex_iterator end() const;
+    const_vertex_iterator cbegin() const;
+    const_vertex_iterator cend() const;
+    reverse_vertex_iterator rbegin();
+    reverse_vertex_iterator rend();
+    const_reverse_vertex_iterator rbegin() const;
+    const_reverse_vertex_iterator rend() const;
+    const_reverse_vertex_iterator crbegin() const;
+    const_reverse_vertex_iterator crend() const;
+
+    // ---------- итераторы по дугам ----------
+
+    edge_iterator edgesBegin();
+    edge_iterator edgesEnd();
+    const_edge_iterator edgesBegin() const;
+    const_edge_iterator edgesEnd() const;
+    const_edge_iterator cedgesBegin() const;
+    const_edge_iterator cedgesEnd() const;
+    reverse_edge_iterator redgesBegin();
+    reverse_edge_iterator redgesEnd();
+    const_reverse_edge_iterator redgesBegin() const;
+    const_reverse_edge_iterator redgesEnd() const;
+    const_reverse_edge_iterator credgesBegin() const;
+    const_reverse_edge_iterator credgesEnd() const;
 
 private:
-    struct Leader;
-
     /** @brief Ведомый — дуга from → to, элемент списка исходящих дуг вершины from. */
     struct Trailer {
         Leader* from;
@@ -110,6 +326,11 @@ private:
     size_type vertexCount_ = 0;
     size_type edgeCount_ = 0;
 
+    /** @brief Первая дуга вершины leader или следующих за ней; nullptr, если дуг нет. */
+    static Trailer* firstEdgeFrom(Leader* leader);
+    /** @brief Последняя дуга вершины leader или предшествующих ей; nullptr, если дуг нет. */
+    static Trailer* lastEdgeUpTo(Leader* leader);
+
     /** @brief Вершина с таким значением или nullptr. */
     Leader* findLeader(const T& value) const;
     /** @brief Вершина с таким значением. @throws VertexNotFoundException */
@@ -118,6 +339,10 @@ private:
     Trailer* findTrailer(const Leader* from, const Leader* to) const;
     /** @brief Дуга между вершинами с такими значениями. @throws VertexNotFoundException, EdgeNotFoundException */
     Trailer* requireTrailer(const T& from, const T& to) const;
+    /** @brief Проверяет, что итератор не end() и принадлежит этому графу. @throws InvalidIteratorException */
+    void checkIterator(const void* node, const DirectedGraph* owner) const;
+    /** @brief Удаляет вершину со всеми её дугами. */
+    void removeLeader(Leader* leader);
     /** @brief Вынимает дугу из списка, обновляет счётчики и удаляет её. */
     void deleteTrailer(Trailer* trailer);
     /** @brief Удаляет все дуги, которые входят в вершину target. */
