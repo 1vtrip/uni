@@ -137,8 +137,7 @@ public:
 
         /** @brief Следующая дуга: дальше по списку вершины или первая дуга следующих вершин. */
         EdgeIterator& operator++() {
-            Trailer* edge = requireEdge();
-            edge_ = (edge->next != nullptr) ? edge->next : firstEdgeFrom(edge->from->next);
+            edge_ = nextEdge(requireEdge());
             return *this;
         }
         EdgeIterator operator++(int) {
@@ -149,13 +148,7 @@ public:
 
         /** @brief Предыдущая дуга; --end() даёт последнюю дугу графа. */
         EdgeIterator& operator--() {
-            if (edge_ == nullptr) {
-                edge_ = lastEdgeUpTo(owner_->tail_);
-            } else if (edge_->prev != nullptr) {
-                edge_ = edge_->prev;
-            } else {
-                edge_ = lastEdgeUpTo(edge_->from->prev);
-            }
+            edge_ = owner_->prevEdge(edge_);
             return *this;
         }
         EdgeIterator operator--(int) {
@@ -188,7 +181,224 @@ public:
         const DirectedGraph* owner_ = nullptr;
     };
 
-    using vertex_iterator               = VertexIterator<false>;
+    // ---------- итератор по инцидентным дугам ----------
+
+    /**
+     * @brief Двунаправленный итератор по дугам, инцидентным вершине: исходящим и входящим.
+     * @details Идёт по всем дугам графа в том же порядке, что EdgeIterator,
+     *          и пропускает дуги, которые не касаются вершины.
+     */
+    template <bool IsConst>
+    class IncidentEdgeIterator {
+    public:
+        using iterator_category = std::bidirectional_iterator_tag;
+        using value_type        = edge_type;
+        using difference_type   = std::ptrdiff_t;
+        using reference         = edge_type;
+        using pointer           = void;
+
+        IncidentEdgeIterator() = default;
+
+        /** @brief Обычный итератор можно превратить в константный (наоборот нельзя). */
+        template <bool OtherConst, typename = std::enable_if_t<IsConst && !OtherConst>>
+        IncidentEdgeIterator(const IncidentEdgeIterator<OtherConst>& other)
+            : edge_(other.edge_), vertex_(other.vertex_), owner_(other.owner_) {}
+
+        /** @brief Дуга как пара (откуда, куда). @throws InvalidIteratorException для end() */
+        edge_type operator*() const {
+            Trailer* edge = requireEdge();
+            return edge_type(edge->from->value, edge->to->value);
+        }
+
+        /** @brief Следующая дуга, которая касается вершины. */
+        IncidentEdgeIterator& operator++() {
+            edge_ = firstIncidentFrom(nextEdge(requireEdge()), vertex_);
+            return *this;
+        }
+        IncidentEdgeIterator operator++(int) {
+            IncidentEdgeIterator old = *this;
+            ++*this;
+            return old;
+        }
+
+        /** @brief Предыдущая дуга, которая касается вершины; --end() даёт последнюю такую. */
+        IncidentEdgeIterator& operator--() {
+            edge_ = owner_->lastIncidentUpTo(owner_->prevEdge(edge_), vertex_);
+            return *this;
+        }
+        IncidentEdgeIterator operator--(int) {
+            IncidentEdgeIterator old = *this;
+            --*this;
+            return old;
+        }
+
+        bool operator==(const IncidentEdgeIterator& other) const {
+            return edge_ == other.edge_;
+        }
+        bool operator!=(const IncidentEdgeIterator& other) const {
+            return !(*this == other);
+        }
+
+    private:
+        friend class DirectedGraph;
+        template <bool> friend class IncidentEdgeIterator;
+
+        IncidentEdgeIterator(Trailer* edge, Leader* vertex, const DirectedGraph* owner)
+            : edge_(edge), vertex_(vertex), owner_(owner) {}
+
+        Trailer* requireEdge() const {
+            if (edge_ == nullptr) {
+                throw InvalidIteratorException("Итератор инцидентных дуг указывает на end()");
+            }
+            return edge_;
+        }
+
+        Trailer* edge_ = nullptr;                 ///< текущая дуга, nullptr — это end()
+        Leader* vertex_ = nullptr;                ///< вершина, чьи дуги перебираем
+        const DirectedGraph* owner_ = nullptr;
+    };
+
+    // ---------- итератор по смежным вершинам ----------
+
+    /**
+     * @brief Двунаправленный итератор по вершинам, смежным с данной.
+     * @details Смежные с v — концы исходящих из v дуг (v → u), в порядке добавления дуг.
+     */
+    template <bool IsConst>
+    class AdjacentVertexIterator {
+    public:
+        using iterator_category = std::bidirectional_iterator_tag;
+        using value_type        = T;
+        using difference_type   = std::ptrdiff_t;
+        using reference         = std::conditional_t<IsConst, const T&, T&>;
+        using pointer           = std::conditional_t<IsConst, const T*, T*>;
+
+        AdjacentVertexIterator() = default;
+
+        /** @brief Обычный итератор можно превратить в константный (наоборот нельзя). */
+        template <bool OtherConst, typename = std::enable_if_t<IsConst && !OtherConst>>
+        AdjacentVertexIterator(const AdjacentVertexIterator<OtherConst>& other)
+            : edge_(other.edge_), vertex_(other.vertex_) {}
+
+        /** @brief Значение смежной вершины. @throws InvalidIteratorException для end() */
+        reference operator*() const {
+            return requireEdge()->to->value;
+        }
+        pointer operator->() const {
+            return &requireEdge()->to->value;
+        }
+
+        /** @brief Следующая смежная вершина. */
+        AdjacentVertexIterator& operator++() {
+            edge_ = requireEdge()->next;
+            return *this;
+        }
+        AdjacentVertexIterator operator++(int) {
+            AdjacentVertexIterator old = *this;
+            ++*this;
+            return old;
+        }
+
+        /** @brief Предыдущая смежная вершина; --end() даёт последнюю. */
+        AdjacentVertexIterator& operator--() {
+            edge_ = (edge_ == nullptr) ? vertex_->trailTail : edge_->prev;
+            return *this;
+        }
+        AdjacentVertexIterator operator--(int) {
+            AdjacentVertexIterator old = *this;
+            --*this;
+            return old;
+        }
+
+        bool operator==(const AdjacentVertexIterator& other) const {
+            return edge_ == other.edge_;
+        }
+        bool operator!=(const AdjacentVertexIterator& other) const {
+            return !(*this == other);
+        }
+
+    private:
+        friend class DirectedGraph;
+        template <bool> friend class AdjacentVertexIterator;
+
+        AdjacentVertexIterator(Trailer* edge, Leader* vertex) : edge_(edge), vertex_(vertex) {}
+
+        Trailer* requireEdge() const {
+            if (edge_ == nullptr) {
+                throw InvalidIteratorException("Итератор смежных вершин указывает на end()");
+            }
+            return edge_;
+        }
+
+        Trailer* edge_ = nullptr;     ///< дуга vertex_ → смежная вершина, nullptr — это end()
+        Leader* vertex_ = nullptr;    ///< вершина, чьих соседей перебираем
+    };
+
+    // ---------- однонаправленный итератор по смежным вершинам ----------
+
+    /**
+     * @brief Однонаправленный итератор по смежным вершинам (доп. требование варианта 2.1.11).
+     * @details То же, что AdjacentVertexIterator, но только вперёд (++), без --.
+     *          Так обходят список ведомых в исходной структуре Вирта, где он односвязный.
+     */
+    template <bool IsConst>
+    class AdjacentForwardIterator {
+    public:
+        using iterator_category = std::forward_iterator_tag;
+        using value_type        = T;
+        using difference_type   = std::ptrdiff_t;
+        using reference         = std::conditional_t<IsConst, const T&, T&>;
+        using pointer           = std::conditional_t<IsConst, const T*, T*>;
+
+        AdjacentForwardIterator() = default;
+
+        /** @brief Обычный итератор можно превратить в константный (наоборот нельзя). */
+        template <bool OtherConst, typename = std::enable_if_t<IsConst && !OtherConst>>
+        AdjacentForwardIterator(const AdjacentForwardIterator<OtherConst>& other) : edge_(other.edge_) {}
+
+        /** @brief Значение смежной вершины. @throws InvalidIteratorException для end() */
+        reference operator*() const {
+            return requireEdge()->to->value;
+        }
+        pointer operator->() const {
+            return &requireEdge()->to->value;
+        }
+
+        /** @brief Следующая смежная вершина. */
+        AdjacentForwardIterator& operator++() {
+            edge_ = requireEdge()->next;
+            return *this;
+        }
+        AdjacentForwardIterator operator++(int) {
+            AdjacentForwardIterator old = *this;
+            ++*this;
+            return old;
+        }
+
+        bool operator==(const AdjacentForwardIterator& other) const {
+            return edge_ == other.edge_;
+        }
+        bool operator!=(const AdjacentForwardIterator& other) const {
+            return !(*this == other);
+        }
+
+    private:
+        friend class DirectedGraph;
+        template <bool> friend class AdjacentForwardIterator;
+
+        explicit AdjacentForwardIterator(Trailer* edge) : edge_(edge) {}
+
+        Trailer* requireEdge() const {
+            if (edge_ == nullptr) {
+                throw InvalidIteratorException("Итератор смежных вершин указывает на end()");
+            }
+            return edge_;
+        }
+
+        Trailer* edge_ = nullptr;     ///< дуга к смежной вершине, nullptr — это end()
+    };
+
+    using vertex_iterator              = VertexIterator<false>;
     using const_vertex_iterator         = VertexIterator<true>;
     using reverse_vertex_iterator       = std::reverse_iterator<vertex_iterator>;
     using const_reverse_vertex_iterator = std::reverse_iterator<const_vertex_iterator>;
@@ -197,6 +407,19 @@ public:
     using const_edge_iterator         = EdgeIterator<true>;
     using reverse_edge_iterator       = std::reverse_iterator<edge_iterator>;
     using const_reverse_edge_iterator = std::reverse_iterator<const_edge_iterator>;
+
+    using incident_edge_iterator               = IncidentEdgeIterator<false>;
+    using const_incident_edge_iterator         = IncidentEdgeIterator<true>;
+    using reverse_incident_edge_iterator       = std::reverse_iterator<incident_edge_iterator>;
+    using const_reverse_incident_edge_iterator = std::reverse_iterator<const_incident_edge_iterator>;
+
+    using adjacent_vertex_iterator               = AdjacentVertexIterator<false>;
+    using const_adjacent_vertex_iterator         = AdjacentVertexIterator<true>;
+    using reverse_adjacent_vertex_iterator       = std::reverse_iterator<adjacent_vertex_iterator>;
+    using const_reverse_adjacent_vertex_iterator = std::reverse_iterator<const_adjacent_vertex_iterator>;
+
+    using adjacent_forward_iterator       = AdjacentForwardIterator<false>;
+    using const_adjacent_forward_iterator = AdjacentForwardIterator<true>;
 
     // ---------- жизненный цикл ----------
 
@@ -301,6 +524,45 @@ public:
     const_reverse_edge_iterator credgesBegin() const;
     const_reverse_edge_iterator credgesEnd() const;
 
+    // ---------- итераторы по дугам, инцидентным вершине (нет вершины → VertexNotFoundException) ----------
+
+    incident_edge_iterator incidentBegin(const T& value);
+    incident_edge_iterator incidentEnd(const T& value);
+    const_incident_edge_iterator incidentBegin(const T& value) const;
+    const_incident_edge_iterator incidentEnd(const T& value) const;
+    const_incident_edge_iterator cincidentBegin(const T& value) const;
+    const_incident_edge_iterator cincidentEnd(const T& value) const;
+    reverse_incident_edge_iterator rincidentBegin(const T& value);
+    reverse_incident_edge_iterator rincidentEnd(const T& value);
+    const_reverse_incident_edge_iterator rincidentBegin(const T& value) const;
+    const_reverse_incident_edge_iterator rincidentEnd(const T& value) const;
+    const_reverse_incident_edge_iterator crincidentBegin(const T& value) const;
+    const_reverse_incident_edge_iterator crincidentEnd(const T& value) const;
+
+    // ---------- итераторы по смежным вершинам (нет вершины → VertexNotFoundException) ----------
+
+    adjacent_vertex_iterator adjacentBegin(const T& value);
+    adjacent_vertex_iterator adjacentEnd(const T& value);
+    const_adjacent_vertex_iterator adjacentBegin(const T& value) const;
+    const_adjacent_vertex_iterator adjacentEnd(const T& value) const;
+    const_adjacent_vertex_iterator cadjacentBegin(const T& value) const;
+    const_adjacent_vertex_iterator cadjacentEnd(const T& value) const;
+    reverse_adjacent_vertex_iterator radjacentBegin(const T& value);
+    reverse_adjacent_vertex_iterator radjacentEnd(const T& value);
+    const_reverse_adjacent_vertex_iterator radjacentBegin(const T& value) const;
+    const_reverse_adjacent_vertex_iterator radjacentEnd(const T& value) const;
+    const_reverse_adjacent_vertex_iterator cradjacentBegin(const T& value) const;
+    const_reverse_adjacent_vertex_iterator cradjacentEnd(const T& value) const;
+
+    // ---------- однонаправленные итераторы по смежным вершинам ----------
+
+    adjacent_forward_iterator adjacentForwardBegin(const T& value);
+    adjacent_forward_iterator adjacentForwardEnd(const T& value);
+    const_adjacent_forward_iterator adjacentForwardBegin(const T& value) const;
+    const_adjacent_forward_iterator adjacentForwardEnd(const T& value) const;
+    const_adjacent_forward_iterator cadjacentForwardBegin(const T& value) const;
+    const_adjacent_forward_iterator cadjacentForwardEnd(const T& value) const;
+
 private:
     /** @brief Ведомый — дуга from → to, элемент списка исходящих дуг вершины from. */
     struct Trailer {
@@ -330,6 +592,16 @@ private:
     static Trailer* firstEdgeFrom(Leader* leader);
     /** @brief Последняя дуга вершины leader или предшествующих ей; nullptr, если дуг нет. */
     static Trailer* lastEdgeUpTo(Leader* leader);
+    /** @brief Дуга, следующая за edge в общем порядке обхода; nullptr после последней. */
+    static Trailer* nextEdge(Trailer* edge);
+    /** @brief Дуга перед edge в общем порядке обхода; для nullptr (end) — последняя дуга графа. */
+    Trailer* prevEdge(Trailer* edge) const;
+    /** @brief Касается ли дуга вершины vertex (выходит из неё или входит в неё). */
+    static bool touches(const Trailer* edge, const Leader* vertex);
+    /** @brief Первая дуга, начиная с edge и дальше, которая касается vertex; иначе nullptr. */
+    static Trailer* firstIncidentFrom(Trailer* edge, const Leader* vertex);
+    /** @brief Последняя дуга, начиная с edge и назад, которая касается vertex; иначе nullptr. */
+    Trailer* lastIncidentUpTo(Trailer* edge, const Leader* vertex) const;
 
     /** @brief Вершина с таким значением или nullptr. */
     Leader* findLeader(const T& value) const;

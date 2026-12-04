@@ -320,7 +320,203 @@ auto DirectedGraph<T>::credgesEnd() const -> const_reverse_edge_iterator {
     return redgesEnd();
 }
 
+// ---------- итераторы по инцидентным дугам ----------
+
+template <typename T>
+auto DirectedGraph<T>::incidentBegin(const T& value) -> incident_edge_iterator {
+    Leader* vertex = requireLeader(value);
+    return incident_edge_iterator(firstIncidentFrom(firstEdgeFrom(head_), vertex), vertex, this);
+}
+
+template <typename T>
+auto DirectedGraph<T>::incidentEnd(const T& value) -> incident_edge_iterator {
+    return incident_edge_iterator(nullptr, requireLeader(value), this);
+}
+
+template <typename T>
+auto DirectedGraph<T>::incidentBegin(const T& value) const -> const_incident_edge_iterator {
+    Leader* vertex = requireLeader(value);
+    return const_incident_edge_iterator(firstIncidentFrom(firstEdgeFrom(head_), vertex), vertex, this);
+}
+
+template <typename T>
+auto DirectedGraph<T>::incidentEnd(const T& value) const -> const_incident_edge_iterator {
+    return const_incident_edge_iterator(nullptr, requireLeader(value), this);
+}
+
+template <typename T>
+auto DirectedGraph<T>::cincidentBegin(const T& value) const -> const_incident_edge_iterator {
+    return incidentBegin(value);
+}
+
+template <typename T>
+auto DirectedGraph<T>::cincidentEnd(const T& value) const -> const_incident_edge_iterator {
+    return incidentEnd(value);
+}
+
+template <typename T>
+auto DirectedGraph<T>::rincidentBegin(const T& value) -> reverse_incident_edge_iterator {
+    return reverse_incident_edge_iterator(incidentEnd(value));
+}
+
+template <typename T>
+auto DirectedGraph<T>::rincidentEnd(const T& value) -> reverse_incident_edge_iterator {
+    return reverse_incident_edge_iterator(incidentBegin(value));
+}
+
+template <typename T>
+auto DirectedGraph<T>::rincidentBegin(const T& value) const -> const_reverse_incident_edge_iterator {
+    return const_reverse_incident_edge_iterator(incidentEnd(value));
+}
+
+template <typename T>
+auto DirectedGraph<T>::rincidentEnd(const T& value) const -> const_reverse_incident_edge_iterator {
+    return const_reverse_incident_edge_iterator(incidentBegin(value));
+}
+
+template <typename T>
+auto DirectedGraph<T>::crincidentBegin(const T& value) const -> const_reverse_incident_edge_iterator {
+    return rincidentBegin(value);
+}
+
+template <typename T>
+auto DirectedGraph<T>::crincidentEnd(const T& value) const -> const_reverse_incident_edge_iterator {
+    return rincidentEnd(value);
+}
+
+// ---------- итераторы по смежным вершинам ----------
+
+template <typename T>
+auto DirectedGraph<T>::adjacentBegin(const T& value) -> adjacent_vertex_iterator {
+    Leader* vertex = requireLeader(value);
+    return adjacent_vertex_iterator(vertex->trailHead, vertex);
+}
+
+template <typename T>
+auto DirectedGraph<T>::adjacentEnd(const T& value) -> adjacent_vertex_iterator {
+    return adjacent_vertex_iterator(nullptr, requireLeader(value));
+}
+
+template <typename T>
+auto DirectedGraph<T>::adjacentBegin(const T& value) const -> const_adjacent_vertex_iterator {
+    Leader* vertex = requireLeader(value);
+    return const_adjacent_vertex_iterator(vertex->trailHead, vertex);
+}
+
+template <typename T>
+auto DirectedGraph<T>::adjacentEnd(const T& value) const -> const_adjacent_vertex_iterator {
+    return const_adjacent_vertex_iterator(nullptr, requireLeader(value));
+}
+
+template <typename T>
+auto DirectedGraph<T>::cadjacentBegin(const T& value) const -> const_adjacent_vertex_iterator {
+    return adjacentBegin(value);
+}
+
+template <typename T>
+auto DirectedGraph<T>::cadjacentEnd(const T& value) const -> const_adjacent_vertex_iterator {
+    return adjacentEnd(value);
+}
+
+template <typename T>
+auto DirectedGraph<T>::radjacentBegin(const T& value) -> reverse_adjacent_vertex_iterator {
+    return reverse_adjacent_vertex_iterator(adjacentEnd(value));
+}
+
+template <typename T>
+auto DirectedGraph<T>::radjacentEnd(const T& value) -> reverse_adjacent_vertex_iterator {
+    return reverse_adjacent_vertex_iterator(adjacentBegin(value));
+}
+
+template <typename T>
+auto DirectedGraph<T>::radjacentBegin(const T& value) const -> const_reverse_adjacent_vertex_iterator {
+    return const_reverse_adjacent_vertex_iterator(adjacentEnd(value));
+}
+
+template <typename T>
+auto DirectedGraph<T>::radjacentEnd(const T& value) const -> const_reverse_adjacent_vertex_iterator {
+    return const_reverse_adjacent_vertex_iterator(adjacentBegin(value));
+}
+
+template <typename T>
+auto DirectedGraph<T>::cradjacentBegin(const T& value) const -> const_reverse_adjacent_vertex_iterator {
+    return radjacentBegin(value);
+}
+
+template <typename T>
+auto DirectedGraph<T>::cradjacentEnd(const T& value) const -> const_reverse_adjacent_vertex_iterator {
+    return radjacentEnd(value);
+}
+
+// ---------- однонаправленные итераторы по смежным вершинам ----------
+
+template <typename T>
+auto DirectedGraph<T>::adjacentForwardBegin(const T& value) -> adjacent_forward_iterator {
+    return adjacent_forward_iterator(requireLeader(value)->trailHead);
+}
+
+template <typename T>
+auto DirectedGraph<T>::adjacentForwardEnd(const T& value) -> adjacent_forward_iterator {
+    requireLeader(value);   // только проверка, что вершина есть
+    return adjacent_forward_iterator(nullptr);
+}
+
+template <typename T>
+auto DirectedGraph<T>::adjacentForwardBegin(const T& value) const -> const_adjacent_forward_iterator {
+    return const_adjacent_forward_iterator(requireLeader(value)->trailHead);
+}
+
+template <typename T>
+auto DirectedGraph<T>::adjacentForwardEnd(const T& value) const -> const_adjacent_forward_iterator {
+    requireLeader(value);
+    return const_adjacent_forward_iterator(nullptr);
+}
+
+template <typename T>
+auto DirectedGraph<T>::cadjacentForwardBegin(const T& value) const -> const_adjacent_forward_iterator {
+    return adjacentForwardBegin(value);
+}
+
+template <typename T>
+auto DirectedGraph<T>::cadjacentForwardEnd(const T& value) const -> const_adjacent_forward_iterator {
+    return adjacentForwardEnd(value);
+}
+
 // ---------- закрытые помощники ----------
+
+template <typename T>
+auto DirectedGraph<T>::nextEdge(Trailer* edge) -> Trailer* {
+    return (edge->next != nullptr) ? edge->next : firstEdgeFrom(edge->from->next);
+}
+
+template <typename T>
+auto DirectedGraph<T>::prevEdge(Trailer* edge) const -> Trailer* {
+    if (edge == nullptr) {
+        return lastEdgeUpTo(tail_);   // шаг назад от end()
+    }
+    return (edge->prev != nullptr) ? edge->prev : lastEdgeUpTo(edge->from->prev);
+}
+
+template <typename T>
+bool DirectedGraph<T>::touches(const Trailer* edge, const Leader* vertex) {
+    return edge->from == vertex || edge->to == vertex;
+}
+
+template <typename T>
+auto DirectedGraph<T>::firstIncidentFrom(Trailer* edge, const Leader* vertex) -> Trailer* {
+    while (edge != nullptr && !touches(edge, vertex)) {
+        edge = nextEdge(edge);
+    }
+    return edge;
+}
+
+template <typename T>
+auto DirectedGraph<T>::lastIncidentUpTo(Trailer* edge, const Leader* vertex) const -> Trailer* {
+    while (edge != nullptr && !touches(edge, vertex)) {
+        edge = prevEdge(edge);
+    }
+    return edge;
+}
 
 template <typename T>
 auto DirectedGraph<T>::firstEdgeFrom(Leader* leader) -> Trailer* {
